@@ -8,6 +8,8 @@ const router = express.Router();
 
 router.post('/contact', commonController.sendContactMessage);
 
+router.get('/pincode/:pincode', commonController.getPincodeDetails);
+
 router.get('/userdata', authMiddleware, commonController.getUserById);
 
 router.put('/userdata', authMiddleware, upload.none(), commonController.updateUserData);

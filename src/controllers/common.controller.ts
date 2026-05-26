@@ -3,6 +3,7 @@ import { successResponse, errorResponse } from "../utils/responseHandler";
 import { sendContactEmail } from '../services/common.service';
 import { authService } from '../services/auth.service';
 import { unflattenObject } from '../utils/helper';
+import { pincodeService } from '../services/pincode.service';
 
 
 export const commonController = {
@@ -60,6 +61,15 @@ export const commonController = {
         } catch (error: any) {
             console.error("❌ Error updating user data:", error);
             res.status(500).json({ success: false, message: error.message });
+        }
+    },
+
+    async getPincodeDetails(req: Request, res: Response) {
+        try {
+            const data = pincodeService.lookup(req.params.pincode);
+            successResponse(res, data, "Pincode details fetched successfully");
+        } catch (error) {
+            errorResponse(res, error);
         }
     }
 }

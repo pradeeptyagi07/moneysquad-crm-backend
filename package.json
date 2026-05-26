@@ -4,10 +4,11 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "node --max-old-space-size=4096 ./node_modules/ts-node-dev/lib/bin.js --respawn src/server.ts",
-    "build": "tsc",
+    "build": "tsc && mkdir -p dist/src/data && cp src/data/pincodes.json dist/src/data/pincodes.json",
     "start": "node dist/src/server.js",
     "test": "echo \"Error: no test specified\" && exit 1",
-    "seed": "ts-node prisma/seed.ts"
+    "seed": "ts-node prisma/seed.ts",
+    "sync:pincodes": "ts-node src/script/syncPincodeData.ts"
   },
   "keywords": [],
   "author": "",
