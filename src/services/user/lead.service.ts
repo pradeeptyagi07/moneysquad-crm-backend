@@ -986,37 +986,65 @@ async editLead(userId: string, leadId: string, data: any) {
         strictPopulate: false,
       });
 
-    const result = await Promise.all(
-      leads.map(async (lead) => {
-        const disbursed = await DisbursedForm.findOne({ leadUserId: lead._id });
+    if (!leads.length) return [];
 
-        const latestTimeline = await Timeline.findOne({
-          leadId: lead.leadId,
-        }).sort({ createdAt: -1 });
+    // Fetch related data once per archive request, regardless of the number of leads.
+    const [forms, updates] = await Promise.all([
+      DisbursedForm.find({ leadUserId: { $in: leads.map(lead => lead._id) } }).lean(),
+      Timeline.aggregate<{
+        _id: { leadId: string; applicantName: string; leadUserId?: string };
+        latest: Date;
+      }>([
+        { $match: { leadId: { $in: leads.map(lead => lead.leadId).filter(Boolean) } } },
+        {
+          $group: {
+            _id: {
+              leadId: "$leadId",
+              applicantName: "$applicantName",
+              leadUserId: "$leadUserId",
+            },
+            latest: { $max: "$createdAt" },
+          },
+        },
+      ]),
+    ]);
 
-        return {
-          id: lead._id,
-          applicantName: lead.applicantName,
-          applicantProfile: lead.applicantProfile,
-          businessName: lead.businessName,
-          email: lead.email,
-          mobile: lead.mobile,
-          pincode: lead.pincode,
-          comments: lead.comments,
-          loan: lead.loan,
-          lenderType: lead.lenderType || null,
-          partnerId: lead.partner_Lead_Id,
-          manager: lead.assignedTo || null,
-          associate: lead.assocaite_Lead_Id || null,
-          leadId: lead.leadId,
-          status: lead.status,
-          createdAt: lead.createdAt,
-          disbursedData: disbursed || null,
-          statusUpdatedAt: latestTimeline?.createdAt || null,
-        };
-      })
-    );
+    const formsByUser = new Map(forms.map(form => [String(form.leadUserId), form]));
+    // Legacy timeline entries lack a database ID and display IDs can be reused.
+    const legacyKey = (row: { leadId?: string; applicantName?: string }) =>
+      JSON.stringify([row.leadId, row.applicantName]);
+    const legacyDates = new Map<string, Date>();
+    const userDates = new Map<string, Date>();
+    for (const { _id, latest } of updates) {
+      const dates = _id.leadUserId ? userDates : legacyDates;
+      const key = _id.leadUserId ? String(_id.leadUserId) : legacyKey(_id);
+      const previous = dates.get(key);
+      if (!previous || latest > previous) dates.set(key, latest);
+    }
 
-    return result;
+    return leads.map(lead => {
+      const legacy = legacyDates.get(legacyKey(lead));
+      const linked = userDates.get(String(lead._id));
+      return {
+        id: lead._id,
+        applicantName: lead.applicantName,
+        applicantProfile: lead.applicantProfile,
+        businessName: lead.businessName,
+        email: lead.email,
+        mobile: lead.mobile,
+        pincode: lead.pincode,
+        comments: lead.comments,
+        loan: lead.loan,
+        lenderType: lead.lenderType || null,
+        partnerId: lead.partner_Lead_Id,
+        manager: lead.assignedTo || null,
+        associate: lead.assocaite_Lead_Id || null,
+        leadId: lead.leadId,
+        status: lead.status,
+        createdAt: lead.createdAt,
+        disbursedData: formsByUser.get(String(lead._id)) ?? null,
+        statusUpdatedAt: linked && (!legacy || linked > legacy) ? linked : legacy ?? null,
+      };
+    });
   }
 };
